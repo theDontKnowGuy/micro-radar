@@ -4,6 +4,7 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 
+#include "BootRecovery.h"
 #include "ConfigurationWebServer.h"
 #include "Diagnostics.h"
 #include "FirmwareUpdater.h"
@@ -208,15 +209,25 @@ bool FinishJoin()
   return connected;
 }
 
-void RunSetupPortal(LGFX& tft, ConfigurationWebServer& configServer, FirmwareUpdater& updater)
+void RunSetupPortal(LGFX& tft,
+                    ConfigurationWebServer& configServer,
+                    FirmwareUpdater& updater,
+                    bool recovery)
 {
-  Serial.println("No Wi-Fi connection - starting setup hotspot");
+  Serial.println(recovery
+    ? "Rapid reboot recovery - starting setup hotspot"
+    : "No Wi-Fi connection - starting setup hotspot");
 
   // AP_STA rather than AP: the page's network list needs the station interface
   // to run a scan, which is not available with the access point alone.
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(SetupHotspotName);
   configServer.Initialise(updater, ConfigurationWebServer::Mode::Setup);
+
+  if (recovery) {
+    ShowStatusScreen(tft, "Recovery mode", "Starting setup");
+    delay(1000);
+  }
 
   // The code is the way anyone with a phone in their hand should join --
   // scanning it does what typing the SSID in by hand does, minus the chance of
@@ -249,6 +260,7 @@ void RunSetupPortal(LGFX& tft, ConfigurationWebServer& configServer, FirmwareUpd
   ShowStatusScreen(tft, "Settings saved", "Restarting");
   delay(1500);   // let the HTTP response finish going out
   tft.waitDMA(); // make sure the panel bus is idle -- see loop()
+  BootRecovery::PrepareForIntentionalRestart();
   ESP.restart();
 
   while (true)

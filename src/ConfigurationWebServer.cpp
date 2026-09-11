@@ -8,6 +8,7 @@
 #include <ESPmDNS.h>
 #include <WiFi.h>
 
+#include "BootRecovery.h"
 #include "DisplayConfig.h"
 #include "FirmwareVersion.h"
 #include "WebLogo.h"
@@ -3002,6 +3003,8 @@ void ConfigurationWebServer::Initialise(FirmwareUpdater& updater, Mode serveMode
         prefs.putString("wifi-imported", "true");
         prefs.end();
 
+        BootRecovery::ClearRecovery();
+
         request->send(200, "text/plain", "Wi-Fi forgotten - restarting into setup mode");
         restartRequested.store(true);
     });
@@ -3024,6 +3027,8 @@ void ConfigurationWebServer::Initialise(FirmwareUpdater& updater, Mode serveMode
         // radar straight back on the network it was just reset off.
         prefs.putString("wifi-imported", "true");
         prefs.end();
+
+        BootRecovery::ClearRecovery();
 
         request->send(200, "text/plain", "Settings erased - restarting into setup mode");
         restartRequested.store(true);
@@ -3233,6 +3238,9 @@ void ConfigurationWebServer::Initialise(FirmwareUpdater& updater, Mode serveMode
         prefs.putString("clock", request->hasParam("clock", true) ? "true" : "false");
         prefs.putString("alignment-test", request->hasParam("alignment-test", true) ? "true" : "false");
         prefs.end();
+
+        if (mode == Mode::Setup && !ssid.isEmpty())
+            BootRecovery::ClearRecovery();
 
         request->send(200, "text/html",
             mode == Mode::Setup

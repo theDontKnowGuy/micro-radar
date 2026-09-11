@@ -53,7 +53,11 @@ void Maintain();
 // No network to join: become one. The same configuration page is served over
 // the radar's own access point, so the network, the radar centre, the OpenSky
 // credentials and everything else are all set in a single submission -- which
-// is what the reboot at the end of this is for. Does not return.
-[[noreturn]] void RunSetupPortal(LGFX& tft, ConfigurationWebServer& configServer, FirmwareUpdater& updater);
+// is what the reboot at the end of this is for. `recovery` adds a brief reason
+// before the usual connection instructions. Does not return.
+[[noreturn]] void RunSetupPortal(LGFX& tft,
+                                 ConfigurationWebServer& configServer,
+                                 FirmwareUpdater& updater,
+                                 bool recovery = false);
 
 }

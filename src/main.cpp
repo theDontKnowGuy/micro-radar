@@ -2,6 +2,7 @@
 #include <WiFi.h>
 
 #include "AircraftManager.h"
+#include "BootRecovery.h"
 #include "ConfigurationWebServer.h"
 #include "Diagnostics.h"
 #include "FirmwareUpdater.h"
@@ -97,6 +98,7 @@ bool alignmentTestEnabled = false;
   ShowStatusScreen(tft, "Settings saved", "Restarting");
   delay(1500);   // let the HTTP response finish going out
   tft.waitDMA(); // make sure the panel bus is idle -- see loop()
+  BootRecovery::PrepareForIntentionalRestart();
   ESP.restart();
 
   while (true)
@@ -127,10 +129,17 @@ void setup()
   // of the settings before the Wi-Fi work below rather than after it; it only
   // opens Preferences, so nothing there minds going first.
   configServer.PrepareStorage();
+  const bool recoverySetupRequested = BootRecovery::Begin();
   PanelTrim::Begin(configServer.GetStoredString("screen-trim").toFloat());
 
   BootScreen::Draw(tft);
   const unsigned long bootStartedAt = millis();
+
+  // A rapid-reboot recovery deliberately bypasses valid stored credentials.
+  // RunSetupPortal keeps those credentials available to the form and remains
+  // latched across another power cut until a network is saved.
+  if (recoverySetupRequested)
+    WiFiConnection::RunSetupPortal(tft, configServer, firmwareUpdater, true);
 
   // At 360x360 the backbuffer is 129,600 bytes. Keeping that in SRAM leaves too
   // little contiguous heap for the TLS handshake OpenSky needs -- requests fail
@@ -285,6 +294,7 @@ void loop()
     Serial.println("Settings saved - restarting");
     delay(200);   // let the HTTP response finish going out
     tft.waitDMA(); // make sure the panel bus is idle
+    BootRecovery::PrepareForIntentionalRestart();
     ESP.restart();
   }
 

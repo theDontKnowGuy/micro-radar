@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 
+#include "BootRecovery.h"
 #include "FirmwareVersion.h"
 #include "ui/PanelTrim.h"
 #include "ui/ProgressBar.h"
@@ -61,6 +62,7 @@ void RunFirmwareUpdate(LGFX& tft, FirmwareUpdater& updater)
     PanelTrim::Present(tft);
     delay(1000);
     tft.waitDMA();
+    BootRecovery::PrepareForIntentionalRestart();
     ESP.restart();
   }
 
@@ -74,6 +76,7 @@ void RunFirmwareUpdate(LGFX& tft, FirmwareUpdater& updater)
   PanelTrim::Present(tft);
   delay(3000);
   tft.waitDMA();
+  BootRecovery::PrepareForIntentionalRestart();
   ESP.restart();
 }
 

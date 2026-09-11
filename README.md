@@ -85,6 +85,13 @@ BOOT/RESET upload sequence. Display dimensions are configured in
 If the saved Wi-Fi network cannot be reached, the setup hotspot returns without
 removing the other settings.
 
+To force the setup hotspot when the saved network is still reachable, restart
+the radar three times in succession, each time before it has been running for
+10 seconds. On the boot after the third rapid restart, join `MicroRadar-Setup`
+and save the new Wi-Fi network and password. Recovery remains active across a
+power interruption until a network is saved. Firmware-requested restarts, such
+as configuration saves and updates, do not count toward this sequence.
+
 ### OpenSky credentials
 
 A free [OpenSky Network](https://opensky-network.org/) account and API client are
