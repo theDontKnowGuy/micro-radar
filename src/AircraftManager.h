@@ -86,6 +86,15 @@ private:
     String fetchFailureMessage;
     unsigned long fetchBackoffUntil = 0;
 
+    // When the render loop last took delivery of a successful fetch -- an
+    // empty sky counts, a failed request does not. Read by the stale-data
+    // watchdog in main.cpp. Seeded in Initialise() so a fresh boot is not
+    // already an hour overdue.
+    unsigned long lastAircraftDataAt = 0;
+    // The most recent fetch was OpenSky refusing for quota. Rebooting does not
+    // bring credits back, and the immediate fetch after a boot spends one.
+    bool lastFetchRefusedForQuota = false;
+
     // Read by the label-layout worker, which reserves the notice's region so a
     // data block is not placed under it, and written by the render loop. Atomic
     // for the same reason updateNoticeVisible is.
@@ -244,6 +253,17 @@ public:
     // because the only paths out of an install are a reboot or a failure that
     // is followed by one.
     void SuspendNetworkTask();
+
+    // Milliseconds since aircraft data last arrived. Unsigned subtraction, so
+    // it stays correct across the millis() wrap.
+    [[nodiscard]] unsigned long MsSinceAircraftData() const { return millis() - lastAircraftDataAt; }
+
+    // True while OpenSky is refusing for quota, when a reboot would not help.
+    [[nodiscard]] bool FetchesRefusedForQuota() const { return lastFetchRefusedForQuota; }
+
+    // Local wall-clock time at the configured coordinates. False until both
+    // NTP has synced and the UTC offset has been fetched.
+    [[nodiscard]] bool LocalTime(struct tm& out) const;
 
     // Puts a small "Update available" line above the location name, for the
     // manual-update mode where a found release waits for the owner. Cheap

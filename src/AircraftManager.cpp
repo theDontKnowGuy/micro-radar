@@ -358,6 +358,8 @@ void AircraftManager::Initialise()
 
     fetchInterval = MS_PER_DAY / (AUTHED_CREDITS_PER_DAY - CREDIT_RESERVE);
 
+    lastAircraftDataAt = millis();
+
     networkStateMutex = xSemaphoreCreateMutex();
     if (networkStateMutex == nullptr) {
         Serial.println("[ERROR] Could not create network state mutex; live updates disabled");
@@ -413,7 +415,10 @@ void AircraftManager::Update()
 
     // Re-read every few hours rather than once: this is also how the radar
     // finds out that summer time has started or ended where it is pointed.
-    if (displayClock) {
+    // Fetched whether or not the clock is shown: the nightly restart in
+    // main.cpp needs local time too. Everything that draws the clock still
+    // checks displayClock itself.
+    {
         const unsigned long timezoneInterval =
             hasUtcOffset.load() ? TIMEZONE_FETCH_INTERVAL_MS : TIMEZONE_RETRY_INTERVAL_MS;
         if ((!hasScheduledTimezoneFetch || now - lastTimezoneFetch >= timezoneInterval) &&
@@ -1032,6 +1037,7 @@ void AircraftManager::ConsumeNetworkResults()
 
     if (hasAircraftFetch) {
         const unsigned long receivedAt = millis();
+        lastAircraftDataAt = receivedAt;
         std::set<String> presentIcaos;
         for (auto& aircraft : fetchedAircraft) {
             presentIcaos.insert(aircraft.icao24);
@@ -1072,6 +1078,7 @@ void AircraftManager::ConsumeNetworkResults()
             labelLayoutDirty = true;
         }
 
+        lastFetchRefusedForQuota = fetchBackoffMs != 0;
         if (fetchBackoffMs == 0) {
             fetchBackoffUntil = 0;
         } else {
@@ -2264,6 +2271,20 @@ void AircraftManager::ApplyClockSweepUpdate(float sweepAngle, bool sweepEnabled)
         latchedClockSecond = parts.tm_sec;
 
     previousClockSweepAngle = sweepAngle;
+}
+
+bool AircraftManager::LocalTime(struct tm& out) const
+{
+    if (!hasUtcOffset.load())
+        return false;
+    const time_t utcNow = time(nullptr);
+    if (utcNow < CLOCK_SYNCED_AFTER)
+        return false;
+    // Same shifted-gmtime approach as the clock face: there is no timezone
+    // database on the chip for localtime_r to use.
+    const time_t localNow = utcNow + utcOffsetSeconds;
+    gmtime_r(&localNow, &out);
+    return true;
 }
 
 void AircraftManager::DrawClock(LGFX_Sprite& backbuffer) const

@@ -286,6 +286,57 @@ void setup()
   alignmentTestEnabled = configServer.GetStoredString("alignment-test") == "true";
 }
 
+// A restart the radar decides on by itself, as opposed to one the owner asked
+// for. Same teardown as the settings restart: panel bus idle first, and not
+// counted as a boot loop.
+[[noreturn]] void ScheduledRestart(const char* reason)
+{
+  Serial.printf("Scheduled restart: %s\n", reason);
+  Diagnostics::Event("system", "scheduled restart: %s", reason);
+  delay(200);
+  tft.waitDMA();
+  BootRecovery::PrepareForIntentionalRestart();
+  ESP.restart();
+  while (true) {
+    delay(1000); // ESP.restart() does not return, but it is not declared that way
+  }
+}
+
+// Two reasons to restart unasked, both aimed at the same thing: a heap that
+// has fragmented over days of TLS sessions until the next one cannot be had.
+//
+//   * Nightly, at 04:00 local time, before it gets that far. Only once the
+//     radar has been up for an hour, which is also what stops the restart from
+//     repeating: the radar comes back at 04:00 with an uptime of seconds.
+//     Skipped on a day the local time is not known (no NTP, or no UTC offset
+//     from Open-Meteo yet).
+//   * Whenever no aircraft data has arrived for an hour, once it has got that
+//     far. Not while OpenSky is refusing for quota: a restart does not bring
+//     credits back, and the fetch straight after boot would spend another.
+void MaybeScheduledRestart()
+{
+  constexpr unsigned long ONE_HOUR_MS = 60UL * 60UL * 1000UL;
+  constexpr int NIGHTLY_RESTART_HOUR = 4;
+  constexpr unsigned long STALE_DATA_RESTART_MS = ONE_HOUR_MS;
+
+  // Checked once a second: neither condition needs more than that.
+  static unsigned long lastCheckedAt = 0;
+  const unsigned long now = millis();
+  if (now - lastCheckedAt < 1000)
+    return;
+  lastCheckedAt = now;
+
+  if (aircraftManager.MsSinceAircraftData() > STALE_DATA_RESTART_MS &&
+      !aircraftManager.FetchesRefusedForQuota())
+    ScheduledRestart("no aircraft data for over an hour");
+
+  struct tm local = {};
+  if (now > ONE_HOUR_MS &&
+      aircraftManager.LocalTime(local) &&
+      local.tm_hour == NIGHTLY_RESTART_HOUR)
+    ScheduledRestart("nightly 04:00 restart");
+}
+
 void loop()
 {
   // Settings were saved over the web UI. Restart here rather than in the
@@ -344,6 +395,10 @@ void loop()
   // being looked at, which for most units is the panel rather than the
   // configuration page. Three atomic loads, so it can just track the flag.
   aircraftManager.ShowUpdateNotice(firmwareUpdater.AwaitingConfirmation());
+
+  // Below the alignment return: the radar is not fetching in that mode, so the
+  // stale-data check would fire on every alignment session over an hour.
+  MaybeScheduledRestart();
 
   aircraftManager.Update();
 
