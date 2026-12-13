@@ -120,6 +120,22 @@ radar coordinates. Get the device owner's consent before enabling reporting.
 For local crash analysis, connect the device over USB and run
 `scripts/pull-coredump.sh`.
 
+Every firmware build (including builds for upload) also generates
+`.pio/build/esp32-s3-gc9b72/firmware.zip`. Upload this ZIP in the ESP Insights
+dashboard's **Firmware Images** section. It uses Espressif's Arduino packaging
+tool to include the firmware binary, ELF symbols, linker map, partition table,
+bootloader, and project metadata in the required directory layout.
+
+To build the package directly:
+
+```bash
+pio run -e esp32-s3-gc9b72 -t insights
+```
+
+Keep the package from the exact build flashed to the device so Insights can
+decode its logs and crashes correctly. `scripts/release.sh` also attaches the
+matching `micro-radar-<environment>-<version>-esp-insights.zip` to each release.
+
 ## Enclosure
 
 The files in `hardware/` were designed for the original combined ESP32-C3/TFT

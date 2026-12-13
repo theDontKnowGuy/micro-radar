@@ -1,3 +1,5 @@
+"""Build the ESP Insights upload ZIP alongside the PlatformIO firmware."""
+
 Import("env")
 
 import os
@@ -7,14 +9,13 @@ import subprocess
 
 def generate_insights_package(source, target, env):
     build_dir = env.subst("$BUILD_DIR")
-    project_dir = env.subst("$PROJECT_DIR")
 
     firmware = os.path.join(build_dir, "firmware.bin")
     elf = os.path.join(build_dir, "firmware.elf")
     map_file = os.path.join(build_dir, "firmware.map")
     bootloader = os.path.join(build_dir, "bootloader.bin")
     partitions_bin = os.path.join(build_dir, "partitions.bin")
-    partitions_csv = os.path.join(project_dir, "partitions_ota.csv")
+    partitions_csv = env.subst("$PARTITIONS_TABLE_CSV")
 
     required = [
         firmware,
@@ -28,8 +29,9 @@ def generate_insights_package(source, target, env):
     missing = [p for p in required if not os.path.isfile(p)]
 
     if missing:
-        print("ESP Insights: build artifacts are not available yet; skipping package.")
-        return
+        raise RuntimeError(
+            "ESP Insights package is missing build artifacts:\n" + "\n".join(missing)
+        )
 
     # Espressif's Arduino generator expects these names.
     generated_bootloader = os.path.join(build_dir, "firmware.bootloader.bin")
@@ -74,11 +76,26 @@ def generate_insights_package(source, target, env):
     print(os.path.join(build_dir, "firmware.zip"))
 
 
-# This is deliberately a separate target rather than a post-build hook.
-insights_target = env.Alias(
-    "insights",
-    [],
+# Declare the ZIP as a build artifact so it is also recreated when deleted from
+# an otherwise up-to-date build. The map file is produced when linking the ELF.
+insights_package = env.Command(
+    "$BUILD_DIR/firmware.zip",
+    [
+        "$BUILD_DIR/firmware.bin",
+        "$BUILD_DIR/firmware.elf",
+        "$BUILD_DIR/bootloader.bin",
+        "$BUILD_DIR/partitions.bin",
+        "$PARTITIONS_TABLE_CSV",
+        "$PROJECT_DIR/generate_insights.py",
+    ],
     generate_insights_package,
 )
 
+# Normal builds and uploads must finish packaging the same artifacts they use.
+env.Depends("buildprog", insights_package)
+env.Depends("upload", insights_package)
+
+# Keep the release script's standalone target, with real build dependencies so
+# `pio run -t insights` works from a clean checkout as well.
+insights_target = env.Alias("insights", insights_package)
 AlwaysBuild(insights_target)
