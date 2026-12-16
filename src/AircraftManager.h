@@ -91,6 +91,8 @@ private:
     // watchdog in main.cpp. Seeded in Initialise() so a fresh boot is not
     // already an hour overdue.
     unsigned long lastAircraftDataAt = 0;
+    // Whether any fetch has succeeded since boot.
+    bool hasReceivedAircraftData = false;
     // The most recent fetch was OpenSky refusing for quota. Rebooting does not
     // bring credits back, and the immediate fetch after a boot spends one.
     bool lastFetchRefusedForQuota = false;
@@ -257,6 +259,10 @@ public:
     // Milliseconds since aircraft data last arrived. Unsigned subtraction, so
     // it stays correct across the millis() wrap.
     [[nodiscard]] unsigned long MsSinceAircraftData() const { return millis() - lastAircraftDataAt; }
+
+    // True once any fetch has succeeded since boot. Until then a restart has
+    // nothing to fix: a fresh heap has already been tried.
+    [[nodiscard]] bool HasReceivedAircraftData() const { return hasReceivedAircraftData; }
 
     // True while OpenSky is refusing for quota, when a reboot would not help.
     [[nodiscard]] bool FetchesRefusedForQuota() const { return lastFetchRefusedForQuota; }

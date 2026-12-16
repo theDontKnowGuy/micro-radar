@@ -1038,6 +1038,7 @@ void AircraftManager::ConsumeNetworkResults()
     if (hasAircraftFetch) {
         const unsigned long receivedAt = millis();
         lastAircraftDataAt = receivedAt;
+        hasReceivedAircraftData = true;
         std::set<String> presentIcaos;
         for (auto& aircraft : fetchedAircraft) {
             presentIcaos.insert(aircraft.icao24);

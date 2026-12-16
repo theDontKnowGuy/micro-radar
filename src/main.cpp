@@ -313,6 +313,9 @@ void setup()
 //   * Whenever no aircraft data has arrived for an hour, once it has got that
 //     far. Not while OpenSky is refusing for quota: a restart does not bring
 //     credits back, and the fetch straight after boot would spend another.
+//     And only if data has arrived since boot: when it never has, the cause is
+//     outside the radar (OpenSky down, login rejected, no internet), and
+//     restarting would just repeat every hour for as long as that lasts.
 void MaybeScheduledRestart()
 {
   constexpr unsigned long ONE_HOUR_MS = 60UL * 60UL * 1000UL;
@@ -326,7 +329,8 @@ void MaybeScheduledRestart()
     return;
   lastCheckedAt = now;
 
-  if (aircraftManager.MsSinceAircraftData() > STALE_DATA_RESTART_MS &&
+  if (aircraftManager.HasReceivedAircraftData() &&
+      aircraftManager.MsSinceAircraftData() > STALE_DATA_RESTART_MS &&
       !aircraftManager.FetchesRefusedForQuota())
     ScheduledRestart("no aircraft data for over an hour");
 
