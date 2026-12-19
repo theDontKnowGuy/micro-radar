@@ -2707,9 +2707,10 @@ void ConfigurationWebServer::Initialise(FirmwareUpdater& updater, Mode serveMode
         Serial.println("[WARN] Failed to start mDNS. Continuing without mDNS...");
     }
     else {
-        // Without the service record the name resolves but the radar does not
-        // show up in anything that browses for HTTP servers.
-        MDNS.addService("http", "tcp", port);
+        // Deliberately no MDNS.addService(): the mDNS library built into this
+        // Arduino core dereferences a null pointer while parsing some service
+        // browsing queries, and only does so for an advertised service. The
+        // name still resolves; the radar just is not listed by browsers.
         Serial.printf("mDNS responder started: http://%s\n", MdnsAddress);
     }
 
