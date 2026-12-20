@@ -30,6 +30,10 @@ constexpr unsigned long HEALTH_CHECK_INTERVAL_MS = 30000;
 constexpr unsigned long RECONNECT_INTERVAL_MS = 10000;
 constexpr unsigned int DNS_FAILURES_BEFORE_RESTART = 3;
 
+// How long the setup hotspot sits with nobody connected before the radar goes
+// back to try its saved network again.
+constexpr unsigned long PORTAL_IDLE_RETRY_MS = 5UL * 60UL * 1000UL;
+
 void RestartStationStack()
 {
   Serial.println("Wi-Fi stack is wedged - restarting station interface");
@@ -247,17 +251,40 @@ void RunSetupPortal(LGFX& tft,
                       "then open",
                       WiFi.softAPIP().toString());
 
+  // A saved network that would not have us may only be away for a while -- a
+  // router rebooting at the same hour as the radar, or slower than it to come
+  // back from a power cut. Recovery mode was asked for, so it stays put.
+  const bool retrySavedNetwork =
+    !recovery && (strlen(preconfiguredWifiSsid) > 0 ||
+                  !configServer.GetStoredString("wifi-ssid").isEmpty());
+  unsigned long lastClientAt = millis();
+
   // Blocking on purpose. Nothing else can usefully run without a network, and
-  // loop() is never reached in this mode -- the only way out is the reboot
-  // below, once the page has been saved. The captive-portal DNS is polled here
-  // because DNSServer has no asynchronous mode of its own.
+  // loop() is never reached in this mode -- the only ways out are the reboots
+  // below, once the page has been saved or to retry the saved network. The
+  // captive-portal DNS is polled here because DNSServer has no asynchronous
+  // mode of its own.
   while (!configServer.RestartRequested()) {
     configServer.PumpCaptivePortal();
+
+    // Anyone on the hotspot may be filling in the form, so the wait starts
+    // over until they leave.
+    if (WiFi.softAPgetStationNum() > 0)
+      lastClientAt = millis();
+    else if (retrySavedNetwork && millis() - lastClientAt >= PORTAL_IDLE_RETRY_MS)
+      break;
+
     delay(2);
   }
 
-  Serial.println("Setup saved - restarting");
-  ShowStatusScreen(tft, "Settings saved", "Restarting");
+  if (configServer.RestartRequested()) {
+    Serial.println("Setup saved - restarting");
+    ShowStatusScreen(tft, "Settings saved", "Restarting");
+  }
+  else {
+    Serial.println("Setup hotspot idle - restarting to retry the saved network");
+    ShowStatusScreen(tft, "Retrying WiFi", "Restarting");
+  }
   delay(1500);   // let the HTTP response finish going out
   tft.waitDMA(); // make sure the panel bus is idle -- see loop()
   BootRecovery::PrepareForIntentionalRestart();

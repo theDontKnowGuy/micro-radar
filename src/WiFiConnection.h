@@ -54,7 +54,9 @@ void Maintain();
 // the radar's own access point, so the network, the radar centre, the OpenSky
 // credentials and everything else are all set in a single submission -- which
 // is what the reboot at the end of this is for. `recovery` adds a brief reason
-// before the usual connection instructions. Does not return.
+// before the usual connection instructions. Does not return: it ends in a
+// reboot, either once the page is saved or, when a network is already saved and
+// this is not recovery, after a few minutes with nobody on the hotspot.
 [[noreturn]] void RunSetupPortal(LGFX& tft,
                                  ConfigurationWebServer& configServer,
                                  FirmwareUpdater& updater,
