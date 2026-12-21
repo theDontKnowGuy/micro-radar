@@ -30,9 +30,11 @@ constexpr unsigned long HEALTH_CHECK_INTERVAL_MS = 30000;
 constexpr unsigned long RECONNECT_INTERVAL_MS = 10000;
 constexpr unsigned int DNS_FAILURES_BEFORE_RESTART = 3;
 
-// How long the setup hotspot sits with nobody connected before the radar goes
-// back to try its saved network again.
-constexpr unsigned long PORTAL_IDLE_RETRY_MS = 5UL * 60UL * 1000UL;
+// How often the setup hotspot tries its saved network again, and how long each
+// try gets. Slower while someone is connected to the hotspot.
+constexpr unsigned long PORTAL_RETRY_MS = 60UL * 1000UL;
+constexpr unsigned long PORTAL_RETRY_WITH_CLIENT_MS = 5UL * 60UL * 1000UL;
+constexpr unsigned long PORTAL_ATTEMPT_MS = 12UL * 1000UL;
 
 void RestartStationStack()
 {
@@ -253,37 +255,68 @@ void RunSetupPortal(LGFX& tft,
 
   // A saved network that would not have us may only be away for a while -- a
   // router rebooting at the same hour as the radar, or slower than it to come
-  // back from a power cut. Recovery mode was asked for, so it stays put.
-  const bool retrySavedNetwork =
-    !recovery && (strlen(preconfiguredWifiSsid) > 0 ||
-                  !configServer.GetStoredString("wifi-ssid").isEmpty());
-  unsigned long lastClientAt = millis();
+  // back from a power cut. So the portal keeps knocking on it. Recovery mode
+  // was asked for, so it stays put.
+  String savedSsid = configServer.GetStoredString("wifi-ssid");
+  String savedPassword = configServer.GetStoredString("wifi-pass");
+  if (strlen(preconfiguredWifiSsid) > 0) {
+    savedSsid = preconfiguredWifiSsid;
+    savedPassword = preconfiguredWifiPassword;
+  }
+  const bool retrySavedNetwork = !recovery && !savedSsid.isEmpty();
+  unsigned long lastAttemptAt = millis();
+  bool networkBack = false;
 
   // Blocking on purpose. Nothing else can usefully run without a network, and
   // loop() is never reached in this mode -- the only ways out are the reboots
-  // below, once the page has been saved or to retry the saved network. The
+  // below, once the page has been saved or the saved network has come back. The
   // captive-portal DNS is polled here because DNSServer has no asynchronous
   // mode of its own.
   while (!configServer.RestartRequested()) {
     configServer.PumpCaptivePortal();
 
-    // Anyone on the hotspot may be filling in the form, so the wait starts
-    // over until they leave.
-    if (WiFi.softAPgetStationNum() > 0)
-      lastClientAt = millis();
-    else if (retrySavedNetwork && millis() - lastClientAt >= PORTAL_IDLE_RETRY_MS)
-      break;
+    // Attempted whether or not anyone is on the hotspot: it is an open network,
+    // so a phone that joined it once will rejoin it unasked and sit there for
+    // good. Slower with someone connected, since an attempt makes the radio
+    // leave the hotspot's channel for a moment.
+    const unsigned long interval = WiFi.softAPgetStationNum() > 0
+      ? PORTAL_RETRY_WITH_CLIENT_MS
+      : PORTAL_RETRY_MS;
+    if (retrySavedNetwork && millis() - lastAttemptAt >= interval) {
+      Serial.printf("Setup hotspot: trying %s again\n", savedSsid.c_str());
+      WiFi.setHostname(MdnsHostname);
+      WiFi.begin(savedSsid.c_str(), savedPassword.c_str());
+
+      const unsigned long attemptStartedAt = millis();
+      while (WiFi.status() != WL_CONNECTED &&
+             millis() - attemptStartedAt < PORTAL_ATTEMPT_MS &&
+             !configServer.RestartRequested()) {
+        configServer.PumpCaptivePortal();
+        delay(10);
+      }
+
+      if (WiFi.status() == WL_CONNECTED) {
+        networkBack = true;
+        break;
+      }
+
+      // Stop the driver retrying underneath the portal, as FinishJoin did.
+      WiFi.disconnect();
+      lastAttemptAt = millis();
+    }
 
     delay(2);
   }
+
+  SecureWipe(const_cast<char*>(savedPassword.c_str()), savedPassword.length());
 
   if (configServer.RestartRequested()) {
     Serial.println("Setup saved - restarting");
     ShowStatusScreen(tft, "Settings saved", "Restarting");
   }
-  else {
-    Serial.println("Setup hotspot idle - restarting to retry the saved network");
-    ShowStatusScreen(tft, "Retrying WiFi", "Restarting");
+  else if (networkBack) {
+    Serial.println("Saved network is back - restarting");
+    ShowStatusScreen(tft, "WiFi is back", "Restarting");
   }
   delay(1500);   // let the HTTP response finish going out
   tft.waitDMA(); // make sure the panel bus is idle -- see loop()

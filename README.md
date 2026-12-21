@@ -83,8 +83,9 @@ BOOT/RESET upload sequence. Display dimensions are configured in
    `http://microradar.local` or at the IP address shown on the display.
 
 If the saved Wi-Fi network cannot be reached, the setup hotspot returns without
-removing the other settings. If nobody is connected to the hotspot for 5 minutes,
-the radar restarts and tries the saved network again, so it comes back by itself
+removing the other settings. While the hotspot is up the radar keeps trying the
+saved network (every minute, or every 5 minutes while a device is connected to
+the hotspot) and restarts onto it once it answers, so it comes back by itself
 after a router restart or power cut.
 
 To force the setup hotspot when the saved network is still reachable, restart

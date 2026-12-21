@@ -56,7 +56,7 @@ void Maintain();
 // is what the reboot at the end of this is for. `recovery` adds a brief reason
 // before the usual connection instructions. Does not return: it ends in a
 // reboot, either once the page is saved or, when a network is already saved and
-// this is not recovery, after a few minutes with nobody on the hotspot.
+// this is not recovery, as soon as the hotspot manages to join that network.
 [[noreturn]] void RunSetupPortal(LGFX& tft,
                                  ConfigurationWebServer& configServer,
                                  FirmwareUpdater& updater,
